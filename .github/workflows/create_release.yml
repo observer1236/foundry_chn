@@ -19,8 +19,8 @@ jobs:
         id: checkout
         uses: actions/checkout@v2
 
-      # Substitute the Manifest and Download URLs in the module.json
-      - name: Substitute Manifest and Download Links For Versioned Ones
+      # Installed modules check the stable manifest, which points to this release's ZIP.
+      - name: Set stable update and versioned download URLs
         id: sub_manifest_link_version
         uses: microsoft/variable-substitution@v1
         with:
@@ -54,9 +54,10 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           allowUpdates: true
+          artifactErrorsFailBuild: true
           name: ${{ github.event.release.name }}
           draft: false
-          prerelease: false
+          prerelease: ${{ github.event.release.prerelease }}
           token: ${{ secrets.GITHUB_TOKEN }}
           artifacts: './module.json, ./${{env.ZIP_FILENAME}}.zip'
           tag: ${{ github.event.release.tag_name }}
@@ -64,7 +65,14 @@ jobs:
 
       - name: Publish to Foundry VTT Repo
         id: publish_foundry_repo
-        run: npx @ghost-fvtt/foundry-publish
+        if: ${{ !github.event.release.prerelease }}
+        run: |
+          if [[ -z "$FVTT_TOKEN" ]]; then
+            echo "Foundry package registry publishing is not configured."
+            exit 0
+          fi
+          npx --yes @ghost-fvtt/foundry-publish@4.0.0
         env:
           FVTT_MANIFEST_PATH: 'module.json'
+          FVTT_MANIFEST_URL: https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/module.json
           FVTT_TOKEN: ${{ secrets.FVTT_TOKEN }}
